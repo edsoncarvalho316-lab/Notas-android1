@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Notas" />
+  <title>Notas</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    /* Estética nativa do iOS (San Francisco Font e toque nativo) */
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    
+    .editor-content {
+      user-select: text;
+    }
+    
+    /* Scrollbar oculta estilo iOS */
+    ::-webkit-scrollbar {
+      display: none;
+    }
+
+    .apple-yellow {
+      color: #E39D3B;
+    }
+    .bg-apple-yellow {
+      background-color: #E39D3B;
+    }
+
+    /* Scanner Viewfinder overlay */
+    .scanner-guide {
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.65);
+    }
+  </style>
+</head>
+<body class="bg-[#F2F2F7] text-[#1C1C1E] min-h-screen overflow-hidden flex flex-col">
+
+  <!-- ============================================================= -->
+  <!-- VISTA 1: LISTA DE NOTAS                                      -->
+  <!-- ============================================================= -->
+  <div id="listView" class="flex-1 flex flex-col h-full overflow-hidden">
+    <!-- Header -->
+    <header class="px-4 pt-12 pb-2 bg-[#F2F2F7]">
+      <div class="flex justify-between items-center text-sm font-medium apple-yellow mb-1">
+        <button class="flex items-center space-x-1" onclick="alert('Funcionalidade de pastas disponível no app!')">
+          <i data-lucide="chevron-left" class="w-5 h-5"></i>
+          <span>Pastas</span>
+        </button>
+        <button onclick="togglePinCurrentFilter()" id="filterBtn" class="text-sm">Filtrar</button>
+      </div>
+      <h1 class="text-3xl font-extrabold tracking-tight mt-1 mb-2">Notas</h1>
+      
+      <!-- Barra de Busca -->
+      <div class="relative flex items-center">
+        <i data-lucide="search" class="absolute left-3 w-4 h-4 text-gray-400"></i>
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="Buscar"
+          oninput="renderNotes()"
+          class="w-full bg-[#E3E3E8] text-sm text-black placeholder-gray-500 rounded-xl pl-9 pr-8 py-2 focus:outline-none"
+        />
+        <i data-lucide="mic" class="absolute right-3 w-4 h-4 text-gray-400 cursor-pointer"></i>
+      </div>
+    </header>
+
+    <!-- Lista com scroll -->
+    <main class="flex-1 overflow-y-auto px-4 pb-20 pt-2" id="notesContainer">
+      <!-- As notas serão inseridas via JavaScript -->
+    </main>
+
+    <!-- Barra Inferior (Toolbar) -->
+    <footer class="fixed bottom-0 left-0 right-0 h-16 bg-[#F2F2F7]/80 backdrop-blur-md border-t border-gray-300 flex items-center justify-between px-6 z-10">
+      <div class="w-8"></div>
+      <span id="notesCount" class="text-xs text-gray-500 font-medium">0 Notas</span>
+      
+      <!-- Botão Criar Nova Nota -->
+      <button onclick="createNewNote()" class="apple-yellow hover:opacity-75 transition-opacity">
+        <i data-lucide="square-pen" class="w-6 h-6"></i>
+      </button>
+    </footer>
+  </div>
+
+  <!-- ============================================================= -->
+  <!-- VISTA 2: EDITOR DE NOTA                                      -->
+  <!-- ============================================================= -->
+  <div id="editorView" class="hidden fixed inset-0 bg-white flex flex-col z-20 overflow-hidden">
+    <!-- Top Bar -->
+    <header class="px-4 pt-12 pb-3 bg-white border-b border-gray-100 flex items-center justify-between">
+      <button onclick="saveAndGoBack()" class="flex items-center space-x-1 apple-yellow text-base font-normal">
+        <i data-lucide="chevron-left" class="w-6 h-6"></i>
+        <span>Notas</span>
+      </button>
+
+      <div class="flex items-center space-x-5 text-gray-700">
+        <!-- Botão Scanner -->
+        <button onclick="startDocumentScanner()" title="Escanear Documento" class="apple-yellow hover:opacity-75">
+          <i data-lucide="camera" class="w-6 h-6"></i>
+        </button>
+        <button onclick="deleteCurrentNote()" class="text-red-500 hover:opacity-75">
+          <i data-lucide="trash-2" class="w-5 h-5"></i>
+        </button>
+        <button onclick="saveAndGoBack()" class="apple-yellow font-semibold text-base">OK</button>
+      </div>
+    </header>
+
+    <!-- Área de Escrita -->
+    <main class="flex-1 overflow-y-auto p-5 editor-content">
+      <div id="noteDate" class="text-center text-xs text-gray-400 mb-4 font-normal"></div>
+      
+      <!-- Título da Nota -->
+      <input
+        id="noteTitleInput"
+        type="text"
+        placeholder="Título"
+        class="w-full text-2xl font-bold text-black focus:outline-none placeholder-gray-300 mb-3 bg-transparent"
+        oninput="autoSaveCurrentNote()"
+      />
+
+      <!-- Área de Documentos Escaneados -->
+      <div id="scannedDocsContainer" class="space-y-3 mb-4 empty:hidden"></div>
+
+      <!-- Corpo do Texto -->
+      <textarea
+        id="noteBodyInput"
+        placeholder="Digite sua nota aqui..."
+        class="w-full h-80 text-base leading-relaxed text-gray-800 focus:outline-none placeholder-gray-300 resize-none bg-transparent"
+        oninput="autoSaveCurrentNote()"
+      ></textarea>
+    </main>
+
+    <!-- Toolbar Inferior do Editor -->
+    <footer class="h-14 border-t border-gray-100 flex items-center justify-around px-4 bg-gray-50/50">
+      <button onclick="insertChecklist()" class="text-gray-600 hover:text-black">
+        <i data-lucide="check-circle" class="w-5 h-5"></i>
+      </button>
+      <button onclick="startDocumentScanner()" class="text-gray-600 hover:text-black flex items-center space-x-1 text-sm font-medium">
+        <i data-lucide="scan" class="w-5 h-5"></i>
+        <span>Escanear</span>
+      </button>
+      <button onclick="document.getElementById('fileInput').click()" class="text-gray-600 hover:text-black">
+        <i data-lucide="image" class="w-5 h-5"></i>
+      </button>
+      <input type="file" id="fileInput" accept="image/*" class="hidden" onchange="handleImageFallback(event)" />
+    </footer>
+  </div>
+
+  <!-- ============================================================= -->
+  <!-- MODAL: SCANNER DE DOCUMENTOS EM TEMPO REAL                   -->
+  <!-- ============================================================= -->
+  <div id="scannerModal" class="hidden fixed inset-0 bg-black z-50 flex flex-col justify-between">
+    <!-- Header do Scanner -->
+    <div class="pt-12 px-5 flex justify-between items-center z-10">
+      <button onclick="closeScanner()" class="text-white text-base font-medium">Cancelar</button>
+      <span class="text-white text-sm font-semibold tracking-wider uppercase">Escanear Documento</span>
+      <button onclick="switchCameraFilter()" id="filterLabel" class="text-xs bg-white/20 text-white px-2 py-1 rounded-full">
+        Filtro: P&B
+      </button>
+    </div>
+
+    <!-- Viewport da Câmera -->
+    <div class="relative flex-1 flex items-center justify-center overflow-hidden">
+      <video id="cameraStream" autoplay playsinline class="absolute inset-0 w-full h-full object-cover"></video>
+      
+      <!-- Guia / Mira Retangular de Documento -->
+      <div class="relative w-[85%] h-[70%] border-2 border-white/80 rounded-xl scanner-guide pointer-events-none flex flex-col justify-between p-2">
+        <div class="flex justify-between">
+          <div class="w-5 h-5 border-t-4 border-l-4 border-yellow-400 -mt-1 -ml-1"></div>
+          <div class="w-5 h-5 border-t-4 border-r-4 border-yellow-400 -mt-1 -mr-1"></div>
+        </div>
+        <p class="text-center text-xs text-white/80 drop-shadow">Posicione o documento no quadro</p>
+        <div class="flex justify-between">
+          <div class="w-5 h-5 border-b-4 border-l-4 border-yellow-400 -mb-1 -ml-1"></div>
+          <div class="w-5 h-5 border-b-4 border-r-4 border-yellow-400 -mb-1 -mr-1"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Botão Disparador (Shutter) -->
+    <div class="pb-10 pt-4 bg-black flex justify-around items-center z-10 px-6">
+      <div class="w-12"></div>
+      <button onclick="captureDocument()" class="w-18 h-18 rounded-full border-4 border-white p-1 flex items-center justify-center focus:scale-95 transition-transform">
+        <div class="w-14 h-14 bg-white rounded-full"></div>
+      </button>
+      <button onclick="switchCameraFacing()" class="text-white">
+        <i data-lucide="refresh-cw" class="w-6 h-6"></i>
+      </button>
+    </div>
+
+    <!-- Canvas escondido para processamento -->
+    <canvas id="scanCanvas" class="hidden"></canvas>
+  </div>
+
+  <!-- ============================================================= -->
+  <!-- JAVASCRIPT - LÓGICA DO APP E PROCESSAMENTO DE IMAGEM          -->
+  <!-- ============================================================= -->
+  <script>
+    // Inicialização dos ícones Lucide
+    lucide.createIcons();
+
+    let notes = JSON.parse(localStorage.getItem('apple_notes_data') || '[]');
+    let currentNoteId = null;
+    let videoStream = null;
+    let activeFilter = 'bw'; // 'bw' (Preto e branco doc), 'color', 'original'
+    let currentFacingMode = 'environment';
+
+    // Salva notas no Storage
+    function persistData() {
+      localStorage.setItem('apple_notes_data', JSON.stringify(notes));
+    }
+
+    // Renderiza a lista de notas com agrupamento estilo iOS
+    function renderNotes() {
+      const query = document.getElementById('searchInput').value.toLowerCase();
+      const container = document.getElementById('notesContainer');
+      container.innerHTML = '';
+
+      const filtered = notes.filter(n => 
+        (n.title && n.title.toLowerCase().includes(query)) || 
+        (n.body && n.body.toLowerCase().includes(query))
+      );
+
+      document.getElementById('notesCount').innerText = `${filtered.length} Notas`;
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="flex flex-col items-center justify-center h-64 text-gray-400 text-sm">
+            <i data-lucide="file-text" class="w-12 h-12 mb-2 stroke-1"></i>
+            Nenhuma nota encontrada
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
+
+      // Container Branco estilo agrupamento iOS
+      const card = document.createElement('div');
+      card.className = "bg-white rounded-xl shadow-sm divide-y divide-gray-100 overflow-hidden";
+
+      filtered.forEach((note) => {
+        const item = document.createElement('div');
+        item.className = "p-3.5 active:bg-gray-100 cursor-pointer flex justify-between items-center transition-colors";
+        item.onclick = () => openNoteEditor(note.id);
+
+        const title = note.title.trim() || 'Nova Nota';
+        const snippet = note.body ? note.body.replace(/\n/g, ' ').substring(0, 45) : (note.docs?.length ? '[Documento Escaneado]' : 'Nenhum texto adicional');
+        const formattedDate = new Date(note.date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
+
+        item.innerHTML = `
+          <div class="flex-1 pr-2 overflow-hidden">
+            <div class="flex items-center space-x-1.5">
+              ${note.docs?.length ? '<i data-lucide="paperclip" class="w-3.5 h-3.5 text-gray-400 inline"></i>' : ''}
+              <h2 class="font-bold text-sm text-gray-900 truncate">${title}</h2>
+            </div>
+            <div class="flex items-center space-x-2 text-xs text-gray-500 mt-0.5">
+              <span class="shrink-0">${formattedDate}</span>
+              <span class="truncate text-gray-400">${snippet}</span>
+            </div>
+          </div>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-gray-300 shrink-0"></i>
+        `;
+        card.appendChild(item);
+      });
+
+      container.appendChild(card);
+      lucide.createIcons();
+    }
+
+    // Criar uma nova nota
+    function createNewNote() {
+      const newNote = {
+        id: Date.now(),
+        title: '',
+        body: '',
+        docs: [],
+        date: new Date().toISOString()
+      };
+      notes.unshift(newNote);
+      persistData();
+      openNoteEditor(newNote.id);
+    }
+
+    // Abrir o editor
+    function openNoteEditor(id) {
+      currentNoteId = id;
+      const note = notes.find(n => n.id === id);
+      if (!note) return;
+
+      document.getElementById('noteTitleInput').value = note.title || '';
+      document.getElementById('noteBodyInput').value = note.body || '';
+      
+      const dateObj = new Date(note.date);
+      document.getElementById('noteDate').innerText = dateObj.toLocaleDateString('pt-BR', {
+        day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+
+      renderScannedDocsInEditor(note);
+
+      document.getElementById('listView').classList.add('hidden');
+      document.getElementById('editorView').classList.remove('hidden');
+    }
+
+    // Auto-save no editor
+    function autoSaveCurrentNote() {
+      const note = notes.find(n => n.id === currentNoteId);
+      if (!note) return;
+
+      note.title = document.getElementById('noteTitleInput').value;
+      note.body = document.getElementById('noteBodyInput').value;
+      note.date = new Date().toISOString();
+      persistData();
+    }
+
+    // Voltar para a lista
+    function saveAndGoBack() {
+      autoSaveCurrentNote();
+      
+      // Remove notas que estão completamente vazias
+      notes = notes.filter(n => n.title.trim() !== '' || n.body.trim() !== '' || (n.docs && n.docs.length > 0));
+      persistData();
+
+      document.getElementById('editorView').classList.add('hidden');
+      document.getElementById('listView').classList.remove('hidden');
+      renderNotes();
+    }
+
+    // Excluir Nota
+    function deleteCurrentNote() {
+      if (confirm('Deseja realmente apagar esta nota?')) {
+        notes = notes.filter(n => n.id !== currentNoteId);
+        persistData();
+        saveAndGoBack();
+      }
+    }
+
+    // Inserir Checklist
+    function insertChecklist() {
+      const textarea = document.getElementById('noteBodyInput');
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const text = textarea.value;
+      textarea.value = text.substring(0, start) + "\n○ " + text.substring(end);
+      textarea.focus();
+      autoSaveCurrentNote();
+    }
+
+    // =========================================================================
+    // MOTOR DO SCANNER DE DOCUMENTOS
+    // =========================================================================
+    
+    async function startDocumentScanner() {
+      document.getElementById('scannerModal').classList.remove('hidden');
+      try {
+        videoStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: currentFacingMode,
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
+        });
+        document.getElementById('cameraStream').srcObject = videoStream;
+      } catch (err) {
+        console.warn('Erro ao acessar câmera diretamente:', err);
+        alert('Câmera indisponível ou permissão negada. Você pode escolher uma foto do rolo.');
+        closeScanner();
+        document.getElementById('fileInput').click();
+      }
+    }
+
+    function closeScanner() {
+      if (videoStream) {
+        videoStream.getTracks().forEach(track => track.stop());
+        videoStream = null;
+      }
+      document.getElementById('scannerModal').classList.add('hidden');
+    }
+
+    function switchCameraFacing() {
+      currentFacingMode = currentFacingMode === 'environment' ? 'user' : 'environment';
+      closeScanner();
+      startDocumentScanner();
+    }
+
+    function switchCameraFilter() {
+      const label = document.getElementById('filterLabel');
+      if (activeFilter === 'bw') {
+        activeFilter = 'color';
+        label.innerText = 'Filtro: Cor Otimizada';
+      } else if (activeFilter === 'color') {
+        activeFilter = 'original';
+        label.innerText = 'Filtro: Original';
+      } else {
+        activeFilter = 'bw';
+        label.innerText = 'Filtro: P&B (Doc)';
+      }
+    }
+
+    // Captura e aplica processamento de imagem estilo Scanner de Documento do iPhone
+    function captureDocument() {
+      const video = document.getElementById('cameraStream');
+      const canvas = document.getElementById('scanCanvas');
+      const ctx = canvas.getContext('2d');
+
+      canvas.width = video.videoWidth || 1280;
+      canvas.height = video.videoHeight || 720;
+
+      // Desenha o frame atual da câmera
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      // Processamento de imagem para visual de Documento
+      applyDocumentFilter(canvas, activeFilter);
+
+      const processedImageData = canvas.toDataURL('image/jpeg', 0.85);
+
+      // Anexa o documento à nota ativa
+      const note = notes.find(n => n.id === currentNoteId);
+      if (note) {
+        if (!note.docs) note.docs = [];
+        note.docs.push({
+          id: Date.now(),
+          image: processedImageData,
+          date: new Date().toLocaleDateString('pt-BR')
+        });
+        persistData();
+        renderScannedDocsInEditor(note);
+      }
+
+      closeScanner();
+    }
+
+    // Filtros de pós-processamento (B&W de alto contraste para clarear folhas e destacar textos)
+    function applyDocumentFilter(canvas, filterType) {
+      if (filterType === 'original') return;
+
+      const ctx = canvas.getContext('2d');
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const d = imgData.data;
+
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i];
+        const g = d[i + 1];
+        const b = d[i + 2];
+
+        if (filterType === 'bw') {
+          // Luminância (escala de cinza padrão NTSC)
+          let gray = 0.299 * r + 0.587 * g + 0.114 * b;
+          // Curva de limiarização adaptativa suave para simular papel branco e tinta escura
+          if (gray > 140) {
+            gray = Math.min(255, gray * 1.25); // Fundo do papel fica branco puro
+          } else {
+            gray = Math.max(0, gray * 0.7);   // Letras ficam bem escuras
+          }
+          d[i] = gray;
+          d[i + 1] = gray;
+          d[i + 2] = gray;
+        } else if (filterType === 'color') {
+          // Aumenta o contraste e nitidez das cores do documento
+          d[i] = Math.min(255, (r - 128) * 1.35 + 128);
+          d[i + 1] = Math.min(255, (g - 128) * 1.35 + 128);
+          d[i + 2] = Math.min(255, (b - 128) * 1.35 + 128);
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    // Fallback de envio por arquivo (caso câmera nativa falhe no browser desktop)
+    function handleImageFallback(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const note = notes.find(n => n.id === currentNoteId);
+        if (note) {
+          if (!note.docs) note.docs = [];
+          note.docs.push({
+            id: Date.now(),
+            image: e.target.result,
+            date: new Date().toLocaleDateString('pt-BR')
+          });
+          persistData();
+          renderScannedDocsInEditor(note);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Exibe os documentos na tela do editor no estilo "Card Anexado" do iOS
+    function renderScannedDocsInEditor(note) {
+      const container = document.getElementById('scannedDocsContainer');
+      container.innerHTML = '';
+
+      if (!note.docs || note.docs.length === 0) return;
+
+      note.docs.forEach((doc, idx) => {
+        const docCard = document.createElement('div');
+   
